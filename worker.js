@@ -123,6 +123,7 @@ async function removeToken(c, uid, token) {
 // ---------- FCM v1 ----------
 async function sendTo(c, tokenToUid, tokens, { title, body, data }) {
   let sent = 0;
+  const errors = [];
   for (const token of tokens) {
     if (c.budget.n >= MAX_CALLS) return { sent, done: false };
     c.budget.n++;
@@ -141,13 +142,14 @@ async function sendTo(c, tokenToUid, tokens, { title, body, data }) {
     if (res.ok) sent++;
     else {
       const t = await res.text();
+      errors.push(`${res.status}:${t.slice(0, 160)}`);
       if (res.status === 404 || t.includes("UNREGISTERED") || t.includes("INVALID_ARGUMENT")) {
         const uid = tokenToUid.get(token);
         if (uid && c.budget.n < MAX_CALLS) await removeToken(c, uid, token).catch(() => {});
       }
     }
   }
-  return { sent, done: true };
+  return { sent, done: true, errors };
 }
 
 const short = (s) => {
@@ -158,7 +160,7 @@ const short = (s) => {
 async function pushToUids(c, uids, payload) {
   const map = await getUserTokens(c, uids);
   const out = await sendTo(c, map, [...map.keys()], payload);
-  return out.sent;
+  return { uids: uids.length, tokens: map.size, sent: out.sent, errors: out.errors };
 }
 
 // ---------- main ----------
@@ -181,6 +183,20 @@ async function run() {
   const rooms = [];
   (await listPhantomIds(c, "staff_chat")).forEach((id) => rooms.push(["staff_chat", id]));
   (await listPhantomIds(c, "project_chats")).forEach((id) => rooms.push(["project_chats", id]));
+  console.log("rooms:", rooms.map(([coll, id]) => `${coll}/${id}`).join(", ") || "(none)");
+
+  // Diagnostic: how many users have registered a device token.
+  try {
+    const u = await c.call(`${c.base}/users?pageSize=200&mask.fieldPaths=fcmTokens&mask.fieldPaths=role`);
+    const users = u.json && u.json.documents ? u.json.documents : [];
+    const withTokens = users.filter((d) => {
+      const t = fieldsOf(d).fcmTokens;
+      return Array.isArray(t) && t.filter(Boolean).length > 0;
+    });
+    console.log(`users scanned=${users.length} with_tokens=${withTokens.length} roles=${JSON.stringify([...new Set(users.map((d) => fieldsOf(d).role))])}`);
+  } catch (e) {
+    console.error("token scan failed", e.message);
+  }
 
   let newCursor = cursor;
   const cursorIso = new Date(cursor).toISOString();
@@ -192,12 +208,13 @@ async function run() {
       orderBy: [{ field: { fieldPath: "createdAt" }, direction: "ASCENDING" }],
       limit: 20,
     });
+    if (docs.length) console.log(`new messages in ${coll}/${id}: ${docs.length}`);
     for (const d of docs) {
       const m = fieldsOf(d);
       newCursor = Math.max(newCursor, m.createdAt ?? 0);
       try {
-        if (coll === "staff_chat") await staffPush(c, m);
-        else await projectPush(c, id, m);
+        const r = coll === "staff_chat" ? await staffPush(c, m) : await projectPush(c, id, m);
+        console.log(`pushed ${coll}/${id} msg=${idOf(d)} from=${m.senderUid} recipients=${r.uids} tokens=${r.tokens} sent=${r.sent} errors=${JSON.stringify(r.errors)}`);
       } catch (e) {
         console.error("push failed", coll, id, e.message);
       }
