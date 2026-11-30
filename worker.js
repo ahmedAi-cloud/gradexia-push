@@ -298,6 +298,12 @@ async function announcements(c) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+    // Nothing to do until the repository secret is added. Exit cleanly so the
+    // scheduled run does not fail and send failure emails.
+    console.log("FIREBASE_SERVICE_ACCOUNT is not set yet; skipping this run.");
+    return;
+  }
   const until = LOOP_SECONDS > 0 ? Date.now() + LOOP_SECONDS * 1000 : 0;
   for (;;) {
     try {
