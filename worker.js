@@ -240,7 +240,7 @@ async function staffPush(c, m) {
     where: { fieldFilter: { field: { fieldPath: "role" }, op: "IN", value: { arrayValue: { values: [{ stringValue: "professor" }, { stringValue: "assistant" }] } } } },
   });
   const uids = docs.map(idOf).filter((u) => u !== m.senderUid);
-  await pushToUids(c, uids, {
+  return pushToUids(c, uids, {
     title: `رسالة جديدة من ${m.senderName}`,
     body: short(m.text),
     data: { type: "staff_chat" },
@@ -249,12 +249,12 @@ async function staffPush(c, m) {
 
 async function projectPush(c, proposalId, m) {
   const r = await c.call(`${c.base}/project_proposals/${proposalId}`);
-  if (!r.ok) return;
+  if (!r.ok) return { uids: 0, tokens: 0, sent: 0, errors: ["proposal not readable"] };
   const p = fieldsOf(r.json);
   const uids = new Set(Array.isArray(p.memberUids) ? p.memberUids : []);
   if (p.supervisorUid) uids.add(p.supervisorUid);
   uids.delete(m.senderUid);
-  await pushToUids(c, [...uids], {
+  return pushToUids(c, [...uids], {
     title: `رسالة جديدة من ${m.senderName}`,
     body: short(m.text),
     data: { type: "project_chat", proposalId },
