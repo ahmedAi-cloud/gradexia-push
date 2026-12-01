@@ -340,14 +340,20 @@ async function redispatch() {
     return;
   }
   const until = LOOP_SECONDS > 0 ? Date.now() + LOOP_SECONDS * 1000 : 0;
+  let backoff = 0;
   for (;;) {
     try {
       await run();
+      backoff = 0;
     } catch (e) {
-      console.error("run failed:", e && e.message ? e.message : e);
+      const msg = e && e.message ? e.message : String(e);
+      console.error("run failed:", msg);
+      // Quota exhausted: back off instead of retrying every minute.
+      backoff = msg.includes("429") ? 600 : 120;
     }
-    if (!until || Date.now() + POLL_SECONDS * 1000 >= until) break;
-    await sleep(POLL_SECONDS * 1000);
+    const wait = POLL_SECONDS * 1000 + backoff * 1000;
+    if (!until || Date.now() + wait >= until) break;
+    await sleep(wait);
   }
   await redispatch();
 })();
