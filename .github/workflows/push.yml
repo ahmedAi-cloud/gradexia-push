@@ -26,4 +26,4 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           LOOP_SECONDS: "21000"
-          POLL_SECONDS: "20"
+          POLL_SECONDS: "60"
