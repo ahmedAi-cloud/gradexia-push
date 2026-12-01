@@ -314,6 +314,36 @@ async function announcements(c) {
 // ---------- entry ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// GitHub scheduled workflows do not fire reliably for this repository, so the
+// worker starts the next run itself just before this one ends. Needs a
+// fine-grained token with Actions: write on this repo, stored as the
+// GH_DISPATCH_TOKEN secret.
+async function redispatch() {
+  const token = process.env.GH_DISPATCH_TOKEN;
+  if (!token) {
+    console.log("GH_DISPATCH_TOKEN not set; the next run will not be started automatically.");
+    return;
+  }
+  try {
+    const res = await fetch(
+      "https://api.github.com/repos/ahmedAi-cloud/gradexia-push/actions/workflows/push.yml/dispatches",
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/vnd.github+json",
+          "content-type": "application/json",
+          "user-agent": "gradexia-push-worker",
+        },
+        body: JSON.stringify({ ref: "main" }),
+      },
+    );
+    console.log("redispatch status", res.status);
+  } catch (e) {
+    console.error("redispatch failed", e.message);
+  }
+}
+
 (async () => {
   if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
     // Nothing to do until the repository secret is added. Exit cleanly so the
@@ -331,4 +361,5 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!until || Date.now() + POLL_SECONDS * 1000 >= until) break;
     await sleep(POLL_SECONDS * 1000);
   }
+  await redispatch();
 })();
