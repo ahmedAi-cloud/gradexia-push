@@ -1,18 +1,7 @@
-# gradexia-push
 
-Sends Firebase Cloud Messaging pushes for the Gradexia app while it is closed,
-without the Blaze plan. A scheduled GitHub Actions job polls Firestore and calls
-FCM v1 directly.
+## Changes (scale update)
 
-What it does every run:
-
-- Reads `push_server/state.lastMessageMs` as the cursor.
-- Lists rooms under `staff_chat` and `project_chats`, queries new `messages`
-  with `createdAt` after the cursor, and pushes to each recipient's
-  `users/{uid}.fcmTokens`.
-- Sends announcements from `announcements` once each, then marks `pushedAt`.
-- Drops tokens FCM reports as unregistered.
-
-Setup: add the Firebase service account JSON as the repository secret
-`FIREBASE_SERVICE_ACCOUNT`. Nothing else is needed; the schedule is in
-`.github/workflows/push.yml`.
+- One collection-group query on `messages` finds new chat messages for every room (1 read when nothing is new). **Needs a collection-group index**: Firebase console > Firestore > Indexes > Single field > Add exemption, Collection ID `messages`, Field `createdAt`, Collection group, Ascending (the worker logs the console link in its first failing run).
+- Announcements: only those newer than `push_server/state.lastAnnouncementMs` are read; sent once, in one pass, 20 pushes in parallel.
+- Cursors live in memory; Firestore is read only at start of a run.
+- Chat messages older than 3 days (`RETENTION_DAYS`) are deleted every 30 minutes, 300 at a time. The service account bypasses security rules, so no rules change is needed.
