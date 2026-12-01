@@ -184,6 +184,7 @@ async function run() {
   const rooms = [];
   (await listPhantomIds(c, "staff_chat")).forEach((id) => rooms.push(["staff_chat", id]));
   (await listPhantomIds(c, "project_chats")).forEach((id) => rooms.push(["project_chats", id]));
+  if (!rooms.some(([coll, id]) => coll === "staff_chat" && id === "main")) rooms.unshift(["staff_chat", "main"]);
   console.log("rooms:", rooms.map(([coll, id]) => `${coll}/${id}`).join(", ") || "(none)");
 
   let newCursor = cursor;
@@ -357,3 +358,4 @@ async function redispatch() {
   }
   await redispatch();
 })();
+
