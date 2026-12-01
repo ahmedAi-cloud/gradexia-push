@@ -6,7 +6,7 @@
 const crypto = require("node:crypto");
 
 const MAX_CALLS = 400; // safety cap per run
-const POLL_SECONDS = Number(process.env.POLL_SECONDS || 20);
+const POLL_SECONDS = Number(process.env.POLL_SECONDS || 60);
 const LOOP_SECONDS = Number(process.env.LOOP_SECONDS || 0);
 
 // ---------- auth ----------
@@ -172,11 +172,12 @@ async function run() {
   const stateUrl = `${c.base}/push_server/state`;
   const st = await c.call(stateUrl);
   let cursor = st.ok ? Number(fieldsOf(st.json).lastMessageMs) : NaN;
-  const nowMs = Date.now();
+  if (!st.ok && st.status === 429) throw new Error("firestore quota/rate limited (429)");
   if (!Number.isFinite(cursor)) {
-    await saveCursor(c, nowMs);
+    if (!st.ok && st.status !== 404) throw new Error(`state read ${st.status}`);
+    await saveCursor(c, Date.now());
     console.log("initialised cursor");
-    cursor = nowMs;
+    cursor = Date.now();
   }
 
   // ----- chat messages -----
@@ -184,19 +185,6 @@ async function run() {
   (await listPhantomIds(c, "staff_chat")).forEach((id) => rooms.push(["staff_chat", id]));
   (await listPhantomIds(c, "project_chats")).forEach((id) => rooms.push(["project_chats", id]));
   console.log("rooms:", rooms.map(([coll, id]) => `${coll}/${id}`).join(", ") || "(none)");
-
-  // Diagnostic: how many users have registered a device token.
-  try {
-    const u = await c.call(`${c.base}/users?pageSize=200&mask.fieldPaths=fcmTokens&mask.fieldPaths=role`);
-    const users = u.json && u.json.documents ? u.json.documents : [];
-    const withTokens = users.filter((d) => {
-      const t = fieldsOf(d).fcmTokens;
-      return Array.isArray(t) && t.filter(Boolean).length > 0;
-    });
-    console.log(`users scanned=${users.length} with_tokens=${withTokens.length} roles=${JSON.stringify([...new Set(users.map((d) => fieldsOf(d).role))])}`);
-  } catch (e) {
-    console.error("token scan failed", e.message);
-  }
 
   let newCursor = cursor;
   const cursorIso = new Date(cursor).toISOString();
