@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       loop_seconds:
-        description: "How long to keep polling (blank = 21000)"
+        description: "How long to keep polling (blank = 19800)"
         required: false
         default: ""
 
@@ -31,5 +31,6 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
-          LOOP_SECONDS: ${{ inputs.loop_seconds || '21000' }}
+          LOOP_SECONDS: ${{ inputs.loop_seconds || '19800' }}
           POLL_SECONDS: "60"
+
